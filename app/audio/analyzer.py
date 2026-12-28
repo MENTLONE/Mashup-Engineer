@@ -34,9 +34,21 @@ def _measure_onsets(onset_env, sr: int, hop: int) -> dict:
     if max_lag > min_lag:
         lag = min_lag + int(np.argmax(ac[min_lag:max_lag + 1]))
         autocorr_raw = 60.0 * sr / (hop * lag)
+    beat_times = librosa.frames_to_time(beat_frames, sr=sr, hop_length=hop)
+    intervals = np.diff(beat_times)
+    median_interval = float(np.median(intervals)) if len(intervals) else 0.0
+    if len(intervals) and median_interval > 0:
+        jitter_pct = float(
+            np.median(np.abs(intervals - median_interval)) / median_interval * 100
+        )
+    else:
+        jitter_pct = 0.0
     return {"beat tracker": beat_raw, "tempogram": tempogram_raw,
             "onset autocorrelation": float(autocorr_raw),
-            "beat_count": int(len(beat_frames))}
+            "beat_count": int(len(beat_frames)),
+            "first_beat_seconds": float(beat_times[0]) if len(beat_times) else 0.0,
+            "beat_interval_ms": median_interval * 1000,
+            "grid_jitter_pct": jitter_pct}
 
 
 def _agreement(values: list[float]) -> tuple[float, int, str]:
@@ -86,6 +98,9 @@ def _estimate_tempo(y: np.ndarray, sr: int, role: str) -> dict:
         "estimates": raw, "normalized_estimates": normalized,
         "secondary_bpm": secondary_bpm,
         "beat_count": standard["beat_count"],
+        "first_beat_seconds": standard["first_beat_seconds"],
+        "beat_interval_ms": standard["beat_interval_ms"],
+        "grid_jitter_pct": standard["grid_jitter_pct"],
     }
 
 
