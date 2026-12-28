@@ -1,6 +1,7 @@
-"""Background worker so audio analysis never freezes the interface."""
+"""Background workers for analysis and sync-test rendering."""
 from PySide6.QtCore import QObject, Signal, Slot
 from app.audio.analyzer import analyze_audio
+from app.audio.sync_engine import render_vocal_sync_test
 
 
 class AnalysisWorker(QObject):
@@ -17,10 +18,6 @@ class AnalysisWorker(QObject):
         try:
             instrumental = analyze_audio(self.instrumental_path, role="instrumental")
             vocal = analyze_audio(self.vocal_path, role="vocal")
-
-            # Build a non-destructive synchronization proposal from the
-            # explicitly unconfirmed 3:2 pulse hypothesis. Do not render audio
-            # or treat the candidate as verified tempo at this stage.
             candidates = vocal.get("related_tempo_candidates", [])
             candidate = candidates[0]["bpm"] if candidates else 0.0
             master_bpm = instrumental.get("bpm", 0.0)
@@ -34,5 +31,26 @@ class AnalysisWorker(QObject):
                     "status": "UNVERIFIED — LISTENING TEST REQUIRED",
                 }
             self.finished.emit(instrumental, vocal)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+class SyncRenderWorker(QObject):
+    finished = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, vocal_path: str, master_bpm: float, candidate_bpm: float):
+        super().__init__()
+        self.vocal_path = vocal_path
+        self.master_bpm = master_bpm
+        self.candidate_bpm = candidate_bpm
+
+    @Slot()
+    def run(self):
+        try:
+            result = render_vocal_sync_test(
+                self.vocal_path, self.master_bpm, self.candidate_bpm
+            )
+            self.finished.emit(result)
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
