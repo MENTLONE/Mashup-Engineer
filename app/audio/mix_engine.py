@@ -33,7 +33,33 @@ def render_first_mix(instrumental_path, vocal_path, master_bpm, candidate_bpm,
         librosa.effects.time_stretch(voice[:, channel], rate=rate)
         for channel in range(2)
     ])
-    offset = max(0.0, float(instrumental_first_beat) - float(vocal_first_beat))
+    # Find the actual vocal activity, ignoring leading/trailing silence.
+    mono_voice = np.mean(stretched, axis=1)
+    active = librosa.effects.split(
+        mono_voice, top_db=35, frame_length=2048, hop_length=512
+    )
+    if len(active):
+        active_start = float(active[0][0]) / target_sr
+        active_end = float(active[-1][1]) / target_sr
+    else:
+        active_start, active_end = 0.0, float(len(stretched)) / target_sr
+
+    bed_duration = float(len(bed)) / target_sr
+    active_center = (active_start + active_end) / 2.0
+    # Center the performance, not the file's leading silence, in the instrumental.
+    desired_offset = (bed_duration / 2.0) - active_center
+    max_offset = max(0.0, bed_duration - (len(stretched) / target_sr))
+    desired_offset = float(np.clip(desired_offset, 0.0, max_offset))
+
+    # Snap the chosen start to the nearest instrumental beat when a usable grid exists.
+    beat_interval = 60.0 / float(master_bpm)
+    anchor = max(0.0, float(instrumental_first_beat))
+    if beat_interval > 0 and np.isfinite(beat_interval):
+        beat_index = round((desired_offset - anchor) / beat_interval)
+        snapped_offset = anchor + beat_index * beat_interval
+        if 0.0 <= snapped_offset <= max_offset:
+            desired_offset = snapped_offset
+    offset = desired_offset
     offset_samples = int(round(offset * target_sr))
     mix = np.zeros_like(bed, dtype=np.float32)
     mix[:] = bed * float(instrumental_gain)
@@ -56,5 +82,9 @@ def render_first_mix(instrumental_path, vocal_path, master_bpm, candidate_bpm,
         "sample_rate": target_sr,
         "vocal_stretch_rate": float(rate),
         "vocal_offset_seconds": float(offset),
+        "vocal_active_start_seconds": float(active_start),
+        "vocal_active_end_seconds": float(active_end),
+        "vocal_active_center_seconds": float(active_center),
+        "placement_mode": "CENTERED VOCAL PERFORMANCE / BEAT-SNAPPED",
         "peak_dbfs": float(20 * np.log10(max(peak, 1e-9))),
     }
