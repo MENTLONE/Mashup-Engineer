@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+.pytest_cache/
+.mypy_cache/
+
+# Audio and generated output
+*.wav
+*.mp3
+*.flac
+*.aiff
+*.aif
+renders/
+exports/
+audio_files/
+
+# Build artifacts
+build/
+dist/
+*.spec
+*.egg-info/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
