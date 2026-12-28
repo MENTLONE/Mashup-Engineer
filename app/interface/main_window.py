@@ -2,82 +2,31 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QThread
 from PySide6.QtWidgets import (
-    QFileDialog,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QMainWindow,
-    QMessageBox,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
+    QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
+    QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
+
+from app.audio.worker import AnalysisWorker
 
 
 STYLE = """
-QMainWindow, QWidget#root {
-    background: #111713;
-    color: #d8e6d5;
-    font-family: "Segoe UI";
-}
+QMainWindow, QWidget#root { background: #111713; color: #d8e6d5; font-family: "Segoe UI"; }
 QLabel { color: #d8e6d5; }
-QLabel#brand {
-    color: #a8ff60;
-    font-size: 25px;
-    font-weight: 700;
-    letter-spacing: 2px;
-}
-QLabel#subtitle {
-    color: #78917a;
-    font-size: 10px;
-    letter-spacing: 3px;
-}
-QFrame#panel {
-    background: #19231c;
-    border: 1px solid #38543a;
-    border-radius: 8px;
-}
-QLabel#panelTitle {
-    color: #a8ff60;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 2px;
-}
-QLabel#trackName {
-    color: #eff8e9;
-    font-size: 15px;
-    font-weight: 600;
-}
-QLabel#trackHint, QLabel#muted {
-    color: #829783;
-    font-size: 11px;
-}
-QPushButton {
-    background: #25372a;
-    color: #caff9a;
-    border: 1px solid #648b4b;
-    border-radius: 5px;
-    padding: 10px 16px;
-    font-weight: 600;
-}
+QLabel#brand { color: #a8ff60; font-size: 25px; font-weight: 700; letter-spacing: 2px; }
+QLabel#subtitle { color: #78917a; font-size: 10px; letter-spacing: 3px; }
+QFrame#panel { background: #19231c; border: 1px solid #38543a; border-radius: 8px; }
+QLabel#panelTitle { color: #a8ff60; font-size: 12px; font-weight: 700; letter-spacing: 2px; }
+QLabel#trackName { color: #eff8e9; font-size: 15px; font-weight: 600; }
+QLabel#trackHint, QLabel#muted { color: #829783; font-size: 11px; }
+QLabel#analysis { color: #caff9a; font-size: 12px; }
+QPushButton { background: #25372a; color: #caff9a; border: 1px solid #648b4b; border-radius: 5px; padding: 10px 16px; font-weight: 600; }
 QPushButton:hover { background: #304b32; border-color: #a8ff60; }
-QPushButton#generate {
-    background: #a8ff60;
-    color: #102010;
-    border: 2px solid #d1ff9f;
-    font-size: 14px;
-    padding: 14px 24px;
-}
+QPushButton:disabled { color: #71816f; background: #1b241d; border-color: #354337; }
+QPushButton#generate { background: #a8ff60; color: #102010; border: 2px solid #d1ff9f; font-size: 14px; padding: 14px 24px; }
 QPushButton#generate:hover { background: #c1ff8a; }
-QLabel#status {
-    color: #a8ff60;
-    background: #101a13;
-    border: 1px solid #38543a;
-    border-radius: 4px;
-    padding: 8px;
-}
+QLabel#status { color: #a8ff60; background: #101a13; border: 1px solid #38543a; border-radius: 4px; padding: 8px; }
 """
 
 
@@ -89,31 +38,32 @@ class TrackPanel(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
-
         heading = QLabel(title)
         heading.setObjectName("panelTitle")
         layout.addWidget(heading)
-
         self.name_label = QLabel("No audio loaded")
         self.name_label.setObjectName("trackName")
         self.name_label.setWordWrap(True)
         layout.addWidget(self.name_label)
-
         hint = QLabel(role)
         hint.setObjectName("trackHint")
         layout.addWidget(hint)
-
         self.details = QLabel("Waiting for source file  •  WAV / AIFF / FLAC / MP3")
         self.details.setObjectName("muted")
+        self.details.setWordWrap(True)
         layout.addWidget(self.details)
-
+        self.analysis = QLabel("ANALYSIS  //  PENDING")
+        self.analysis.setObjectName("analysis")
+        self.analysis.setWordWrap(True)
+        layout.addWidget(self.analysis)
         self.load_button = QPushButton("＋  LOAD AUDIO")
         layout.addWidget(self.load_button)
 
     def set_file(self, path: str) -> None:
         self.file_path = Path(path)
         self.name_label.setText(self.file_path.name)
-        self.details.setText("Loaded locally  •  Analysis not run yet")
+        self.details.setText("Loaded locally")
+        self.analysis.setText("ANALYSIS  //  READY TO SCAN")
 
 
 class MainWindow(QMainWindow):
@@ -123,6 +73,8 @@ class MainWindow(QMainWindow):
         self.resize(1040, 700)
         self.setMinimumSize(820, 580)
         self.setStyleSheet(STYLE)
+        self._thread = None
+        self._worker = None
 
         root = QWidget()
         root.setObjectName("root")
@@ -135,7 +87,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0001")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0002")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -150,29 +102,19 @@ class MainWindow(QMainWindow):
         divider.setFrameShape(QFrame.Shape.HLine)
         divider.setStyleSheet("color: #38543a;")
         page.addWidget(divider)
-
         section = QLabel("SOURCE DECKS")
         section.setObjectName("panelTitle")
         page.addWidget(section)
 
         decks = QHBoxLayout()
         decks.setSpacing(16)
-        self.instrumental = TrackPanel(
-            "01  INSTRUMENTAL", "MASTER CLOCK  •  RHYTHM BED"
-        )
-        self.vocal = TrackPanel(
-            "02  VOCAL / ACAPELLA", "VOCAL SOURCE  •  SYNC TARGET"
-        )
-        self.instrumental.load_button.clicked.connect(
-            lambda: self.load_track(self.instrumental)
-        )
-        self.vocal.load_button.clicked.connect(
-            lambda: self.load_track(self.vocal)
-        )
+        self.instrumental = TrackPanel("01  INSTRUMENTAL", "MASTER CLOCK  •  RHYTHM BED")
+        self.vocal = TrackPanel("02  VOCAL / ACAPELLA", "VOCAL SOURCE  •  SYNC TARGET")
+        self.instrumental.load_button.clicked.connect(lambda: self.load_track(self.instrumental))
+        self.vocal.load_button.clicked.connect(lambda: self.load_track(self.vocal))
         decks.addWidget(self.instrumental)
         decks.addWidget(self.vocal)
         page.addLayout(decks)
-
         page.addStretch()
 
         controls = QFrame()
@@ -183,48 +125,77 @@ class MainWindow(QMainWindow):
         controls_title = QLabel("ENGINE CONTROLS")
         controls_title.setObjectName("panelTitle")
         controls_layout.addWidget(controls_title)
-
-        info = QLabel(
-            "Load an instrumental and an acapella to prepare a new mashup. "
-            "Tempo analysis, beat-grid alignment and arrangement controls "
-            "will be connected in the next development stages."
-        )
+        info = QLabel("Scan both tracks to estimate tempo, musical key, duration and audio properties. Analysis runs in the background.")
         info.setWordWrap(True)
         info.setObjectName("muted")
         controls_layout.addWidget(info)
-
         action_row = QHBoxLayout()
         action_row.addStretch()
-        self.generate_button = QPushButton("✦  GENERATE MASHUP")
+        self.generate_button = QPushButton("⌁  ANALYZE SOURCES")
         self.generate_button.setObjectName("generate")
-        self.generate_button.clicked.connect(self.generate_notice)
+        self.generate_button.clicked.connect(self.analyze_sources)
         action_row.addWidget(self.generate_button)
         controls_layout.addLayout(action_row)
         page.addWidget(controls)
-
         self.statusBar().showMessage("READY  //  Load source audio to begin")
 
     def load_track(self, panel: TrackPanel) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Select audio file",
-            "",
+            self, "Select audio file", "",
             "Audio files (*.wav *.wave *.aiff *.aif *.flac *.mp3 *.ogg);;All files (*.*)",
         )
         if path:
             panel.set_file(path)
             self.statusBar().showMessage(f"LOADED  //  {Path(path).name}")
 
-    def generate_notice(self) -> None:
+    def analyze_sources(self) -> None:
         if not self.instrumental.file_path or not self.vocal.file_path:
-            QMessageBox.information(
-                self,
-                "Two source tracks required",
-                "Load an instrumental and an acapella before generating a mashup.",
-            )
+            QMessageBox.information(self, "Two source tracks required",
+                                    "Load an instrumental and an acapella before analysis.")
             return
-        QMessageBox.information(
-            self,
-            "Engine under construction",
-            "Both source files are loaded. Audio analysis and rendering are the next modules to connect.",
+        self.generate_button.setEnabled(False)
+        self.generate_button.setText("◌  ANALYZING...")
+        self.instrumental.analysis.setText("ANALYSIS  //  SCANNING...")
+        self.vocal.analysis.setText("ANALYSIS  //  SCANNING...")
+        self.statusBar().showMessage("ANALYZING  //  Reading audio and estimating tempo/key")
+
+        self._thread = QThread(self)
+        self._worker = AnalysisWorker(str(self.instrumental.file_path), str(self.vocal.file_path))
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.finished.connect(self.analysis_complete)
+        self._worker.failed.connect(self.analysis_failed)
+        self._worker.finished.connect(self._thread.quit)
+        self._worker.failed.connect(self._thread.quit)
+        self._thread.finished.connect(self._worker.deleteLater)
+        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.finished.connect(self._analysis_thread_finished)
+        self._thread.start()
+
+    def analysis_complete(self, instrumental: dict, vocal: dict) -> None:
+        self._show_analysis(self.instrumental, instrumental)
+        self._show_analysis(self.vocal, vocal)
+        difference = vocal["bpm"] - instrumental["bpm"]
+        self.statusBar().showMessage(
+            f"ANALYSIS COMPLETE  //  TEMPO DIFFERENCE: {difference:+.2f} BPM"
         )
+
+    def _show_analysis(self, panel: TrackPanel, result: dict) -> None:
+        minutes, seconds = divmod(int(result["duration_seconds"]), 60)
+        bpm_text = f'{result["bpm"]:.1f} BPM' if result["bpm"] else "Not detected"
+        panel.analysis.setText(
+            f'KEY  {result["key"]}   •   TEMPO  {bpm_text}\n'
+            f'DURATION  {minutes}:{seconds:02d}   •   DECODED  {result["sample_rate"]:,} Hz'
+        )
+
+    def analysis_failed(self, message: str) -> None:
+        self.instrumental.analysis.setText("ANALYSIS  //  FAILED")
+        self.vocal.analysis.setText("ANALYSIS  //  FAILED")
+        QMessageBox.critical(self, "Audio analysis failed", message)
+        self.statusBar().showMessage("ANALYSIS FAILED  //  Check the selected audio files")
+
+    def _analysis_thread_finished(self) -> None:
+        self.generate_button.setEnabled(True)
+        self.generate_button.setText("⌁  ANALYZE SOURCES")
+        self._worker = None
+        self._thread = None
