@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0002")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0003")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -125,7 +125,7 @@ class MainWindow(QMainWindow):
         controls_title = QLabel("ENGINE CONTROLS")
         controls_title.setObjectName("panelTitle")
         controls_layout.addWidget(controls_title)
-        info = QLabel("Scan both tracks to estimate tempo, musical key, duration and audio properties. Analysis runs in the background.")
+        info = QLabel("Cross-check tempo using three estimators. Half-time and double-time readings are normalized; low agreement is flagged for review.")
         info.setWordWrap(True)
         info.setObjectName("muted")
         controls_layout.addWidget(info)
@@ -185,7 +185,8 @@ class MainWindow(QMainWindow):
         bpm_text = f'{result["bpm"]:.1f} BPM' if result["bpm"] else "Not detected"
         panel.analysis.setText(
             f'KEY  {result["key"]}   •   TEMPO  {bpm_text}\n'
-            f'DURATION  {minutes}:{seconds:02d}   •   DECODED  {result["sample_rate"]:,} Hz'
+            f'DURATION  {minutes}:{seconds:02d}   •   DECODED  {result["sample_rate"]:,} Hz\\n'
+            f'TEMPO CHECK  {result["confidence"]}% AGREEMENT  •  {result["agreement"]}'
         )
 
     def analysis_failed(self, message: str) -> None:
