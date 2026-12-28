@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0003")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0004")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -183,10 +183,18 @@ class MainWindow(QMainWindow):
     def _show_analysis(self, panel: TrackPanel, result: dict) -> None:
         minutes, seconds = divmod(int(result["duration_seconds"]), 60)
         bpm_text = f'{result["bpm"]:.1f} BPM' if result["bpm"] else "Not detected"
+        estimates = result.get("normalized_estimates", {})
+        if estimates:
+            methods = "  •  ".join(
+                f'{name}: {value:.1f}' for name, value in estimates.items()
+            )
+        else:
+            methods = "No usable estimator readings"
         panel.analysis.setText(
             f'KEY  {result["key"]}   •   TEMPO  {bpm_text}\n'
-            f'DURATION  {minutes}:{seconds:02d}   •   DECODED  {result["sample_rate"]:,} Hz\\n'
-            f'TEMPO CHECK  {result["confidence"]}% AGREEMENT  •  {result["agreement"]}'
+            f'DURATION  {minutes}:{seconds:02d}   •   DECODED  {result["sample_rate"]:,} Hz\n'
+            f'AGREEMENT  {result["confidence"]}%  •  {result["agreement"]}\n'
+            f'ESTIMATORS  {methods}'
         )
 
     def analysis_failed(self, message: str) -> None:
