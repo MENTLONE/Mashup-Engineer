@@ -1,0 +1,1 @@
+"""Mashup Engineer application package."""
