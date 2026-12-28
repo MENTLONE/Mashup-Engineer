@@ -2,10 +2,11 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QThread
+from PySide6.QtCore import QThread, QUrl, Qt
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
     QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
-    QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QMessageBox, QPushButton, QSlider, QVBoxLayout, QWidget,
 )
 
 from app.audio.worker import AnalysisWorker, SyncRenderWorker, MixRenderWorker
@@ -76,6 +77,11 @@ class MainWindow(QMainWindow):
         self._thread = None
         self._worker = None
         self._analysis_results = None
+        self._preview_path = None
+        self.player = QMediaPlayer(self)
+        self.audio_output = QAudioOutput(self)
+        self.player.setAudioOutput(self.audio_output)
+        self.audio_output.setVolume(0.85)
 
         root = QWidget()
         root.setObjectName("root")
@@ -88,7 +94,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0019")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0020")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -116,6 +122,39 @@ class MainWindow(QMainWindow):
         decks.addWidget(self.instrumental)
         decks.addWidget(self.vocal)
         page.addLayout(decks)
+
+        preview = QFrame()
+        preview.setObjectName("panel")
+        preview_layout = QVBoxLayout(preview)
+        preview_layout.setContentsMargins(18, 14, 18, 14)
+        preview_layout.setSpacing(9)
+        preview_title = QLabel("MASHUP PREVIEW  //  AUDITION BEFORE EXPORT")
+        preview_title.setObjectName("panelTitle")
+        preview_layout.addWidget(preview_title)
+        self.preview_status = QLabel("No preview yet. Analyze sources, then generate a mashup.")
+        self.preview_status.setObjectName("muted")
+        preview_layout.addWidget(self.preview_status)
+        preview_controls = QHBoxLayout()
+        self.play_button = QPushButton("▶  PLAY")
+        self.play_button.setEnabled(False)
+        self.play_button.clicked.connect(self.toggle_playback)
+        preview_controls.addWidget(self.play_button)
+        self.position_slider = QSlider(Qt.Orientation.Horizontal)
+        self.position_slider.setRange(0, 0)
+        self.position_slider.sliderMoved.connect(self.player.setPosition)
+        preview_controls.addWidget(self.position_slider, 1)
+        self.time_label = QLabel("00:00 / 00:00")
+        self.time_label.setObjectName("muted")
+        preview_controls.addWidget(self.time_label)
+        self.export_button = QPushButton("↓  EXPORT APPROVED MIX")
+        self.export_button.setEnabled(False)
+        self.export_button.clicked.connect(self.export_preview)
+        preview_controls.addWidget(self.export_button)
+        preview_layout.addLayout(preview_controls)
+        self.player.positionChanged.connect(self.update_playback_position)
+        self.player.durationChanged.connect(self.update_playback_duration)
+        self.player.playbackStateChanged.connect(self.update_play_button)
+        page.addWidget(preview)
         page.addStretch()
 
         controls = QFrame()
@@ -149,6 +188,12 @@ class MainWindow(QMainWindow):
             panel.set_file(path)
             # Any source change invalidates the previous analysis and render plan.
             self._analysis_results = None
+            self._preview_path = None
+            self.player.stop()
+            self.player.setSource(QUrl())
+            self.play_button.setEnabled(False)
+            self.export_button.setEnabled(False)
+            self.preview_status.setText("Source changed. Generate a new preview.")
             self.generate_button.setText("⌁  ANALYZE SOURCES")
             self.statusBar().showMessage(
                 f"LOADED  //  {Path(path).name}  •  REANALYSIS REQUIRED"
@@ -189,7 +234,7 @@ class MainWindow(QMainWindow):
         self._show_analysis(self.instrumental, instrumental)
         self._show_analysis(self.vocal, vocal)
         if vocal.get("sync_test_plan"):
-            self.generate_button.setText("⌁  GENERATE FIRST MASHUP")
+            self.generate_button.setText("⌁  GENERATE PREVIEW")
         difference = vocal["bpm"] - instrumental["bpm"]
         self.statusBar().showMessage(
             f"ANALYSIS COMPLETE  //  TEMPO DIFFERENCE: {difference:+.2f} BPM"
@@ -240,7 +285,7 @@ class MainWindow(QMainWindow):
             return
         self.generate_button.setEnabled(False)
         self.generate_button.setText("◌  MIXING TRACKS...")
-        self.statusBar().showMessage("RENDERING  //  Combining instrumental and synchronized vocal")
+        self.statusBar().showMessage("RENDERING  //  Creating preview; nothing will be exported")
         self._thread = QThread(self)
         self._worker = MixRenderWorker(
             str(self.instrumental.file_path), str(self.vocal.file_path),
@@ -258,18 +303,65 @@ class MainWindow(QMainWindow):
         self._thread.start()
 
     def mix_complete(self, result: dict) -> None:
-        self.statusBar().showMessage("FIRST MIX EXPORTED  //  Listening validation required")
-        QMessageBox.information(
-            self, "First mashup exported",
-            "Both tracks have been combined into one WAV file. This is an exploratory "
-            "full-length mix; vocal entry and phrase arrangement still need listening review.\\n\\n"
-            f'File: {result["path"]}\\n'
-            f'Duration: {result["duration_seconds"]:.1f}s\\n'
-            f'Output: {result["sample_rate"]:,} Hz / 24-bit WAV\\n'
-            f'Vocal stretch: {result["vocal_stretch_rate"]:.4f}\\n'
-            f'Estimated vocal offset: {result["vocal_offset_seconds"]:.2f}s\\n'
-            f'Peak after safety normalization: {result["peak_dbfs"]:.1f} dBFS'
+        self._preview_path = Path(result["path"])
+        self.player.setSource(QUrl.fromLocalFile(str(self._preview_path.resolve())))
+        self.play_button.setEnabled(True)
+        self.export_button.setEnabled(True)
+        self.preview_status.setText(
+            f'PREVIEW READY  //  {result["duration_seconds"]:.1f}s  •  '
+            f'{result["sample_rate"]:,} Hz  •  '
+            f'Vocal stretch {result["vocal_stretch_rate"]:.4f}  •  '
+            f'Peak {result["peak_dbfs"]:.1f} dBFS'
         )
+        self.generate_button.setText("⌁  REGENERATE PREVIEW")
+        self.statusBar().showMessage("PREVIEW READY  //  Listen here; export only when approved")
+
+    def toggle_playback(self) -> None:
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+        else:
+            self.player.play()
+
+    def update_play_button(self, state) -> None:
+        playing = state == QMediaPlayer.PlaybackState.PlayingState
+        self.play_button.setText("Ⅱ  PAUSE" if playing else "▶  PLAY")
+
+    def update_playback_position(self, position: int) -> None:
+        if not self.position_slider.isSliderDown():
+            self.position_slider.setValue(position)
+        self.update_time_label(position, self.player.duration())
+
+    def update_playback_duration(self, duration: int) -> None:
+        self.position_slider.setRange(0, duration)
+        self.update_time_label(self.player.position(), duration)
+
+    def update_time_label(self, position: int, duration: int) -> None:
+        def clock(milliseconds):
+            total = max(0, milliseconds // 1000)
+            return f"{total // 60:02d}:{total % 60:02d}"
+        self.time_label.setText(f"{clock(position)} / {clock(duration)}")
+
+    def export_preview(self) -> None:
+        if not self._preview_path or not self._preview_path.exists():
+            QMessageBox.warning(self, "No preview", "Generate a preview before exporting.")
+            return
+        suggested = str(Path("exports") / "Mashup_Engineer_Mashup.wav")
+        destination, _ = QFileDialog.getSaveFileName(
+            self, "Export approved mashup", suggested, "WAV audio (*.wav)"
+        )
+        if not destination:
+            return
+        if not destination.lower().endswith(".wav"):
+            destination += ".wav"
+        try:
+            self.player.pause()
+            Path(destination).parent.mkdir(parents=True, exist_ok=True)
+            from shutil import copy2
+            copy2(self._preview_path, destination)
+            self.statusBar().showMessage(f"EXPORTED  //  {destination}")
+            QMessageBox.information(self, "Mashup exported", f"Approved mashup saved to:\\n{destination}")
+        except Exception as exc:
+            QMessageBox.critical(self, "Export failed", str(exc))
 
     def render_sync_test(self) -> None:
         if not self._analysis_results or not self.vocal.file_path:
@@ -320,8 +412,8 @@ class MainWindow(QMainWindow):
     def _analysis_thread_finished(self) -> None:
         self.generate_button.setEnabled(True)
         self.generate_button.setText(
-            "⌁  GENERATE FIRST MASHUP" if self._analysis_results
-            else "⌁  ANALYZE SOURCES"
+            ("⌁  REGENERATE PREVIEW" if self._preview_path else "⌁  GENERATE PREVIEW")
+            if self._analysis_results else "⌁  ANALYZE SOURCES"
         )
         self._worker = None
         self._thread = None
