@@ -102,6 +102,7 @@ def _estimate_tempo(y: np.ndarray, sr: int, role: str) -> dict:
     primary = {name: _canonical_bpm(value) for name, value in raw.items()}
     bpm, confidence, agreement = _agreement(list(primary.values()))
     secondary_bpm = 0.0
+    related_tempo_candidates = []
 
     if role == "vocal":
         vocal_env = librosa.onset.onset_strength(
@@ -117,6 +118,18 @@ def _estimate_tempo(y: np.ndarray, sr: int, role: str) -> dict:
         raw.update(vocal_raw)
         vocal_values = [_canonical_bpm(v) for v in vocal_raw.values()]
         secondary_bpm, _, _ = _agreement(vocal_values)
+        # Expose simple metrical relationships as hypotheses, not as a
+        # replacement for measured tempo. 3:2 can arise when phrase accents
+        # are detected instead of quarter-note beats.
+        for name, value in vocal_raw.items():
+            base = _canonical_bpm(value)
+            candidate = base * 1.5
+            if 70 <= candidate <= 180:
+                related_tempo_candidates.append({
+                    "source": name,
+                    "relationship": "3:2",
+                    "bpm": float(candidate),
+                })
 
     normalized = {name: _canonical_bpm(value) for name, value in raw.items()
                   if _canonical_bpm(value) > 0}
@@ -124,6 +137,7 @@ def _estimate_tempo(y: np.ndarray, sr: int, role: str) -> dict:
         "bpm": bpm, "confidence": confidence, "agreement": agreement,
         "estimates": raw, "normalized_estimates": normalized,
         "secondary_bpm": secondary_bpm,
+        "related_tempo_candidates": related_tempo_candidates,
         "beat_count": standard["beat_count"],
         "first_beat_seconds": standard["first_beat_seconds"],
         "beat_interval_ms": standard["beat_interval_ms"],
