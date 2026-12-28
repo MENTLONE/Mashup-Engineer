@@ -51,12 +51,14 @@ def render_first_mix(instrumental_path, vocal_path, master_bpm, candidate_bpm,
     max_offset = max(0.0, bed_duration - (len(stretched) / target_sr))
     desired_offset = float(np.clip(desired_offset, 0.0, max_offset))
 
-    # Snap the chosen start to the nearest instrumental beat when a usable grid exists.
+    # Treat dance music as a 4/4 playground: align the vocal entry to the
+    # nearest instrumental bar line (four beats), not merely any beat.
     beat_interval = 60.0 / float(master_bpm)
+    bar_interval = beat_interval * 4.0
     anchor = max(0.0, float(instrumental_first_beat))
-    if beat_interval > 0 and np.isfinite(beat_interval):
-        beat_index = round((desired_offset - anchor) / beat_interval)
-        snapped_offset = anchor + beat_index * beat_interval
+    if bar_interval > 0 and np.isfinite(bar_interval):
+        bar_index = round((desired_offset - anchor) / bar_interval)
+        snapped_offset = anchor + bar_index * bar_interval
         if 0.0 <= snapped_offset <= max_offset:
             desired_offset = snapped_offset
     offset = desired_offset
@@ -85,6 +87,9 @@ def render_first_mix(instrumental_path, vocal_path, master_bpm, candidate_bpm,
         "vocal_active_start_seconds": float(active_start),
         "vocal_active_end_seconds": float(active_end),
         "vocal_active_center_seconds": float(active_center),
-        "placement_mode": "CENTERED VOCAL PERFORMANCE / BEAT-SNAPPED",
+        "placement_mode": "CENTERED VOCAL PERFORMANCE / 4-4 BAR-ALIGNED",
+        "meter": "4/4",
+        "pitch_preserved": True,
+        "pitch_policy": "PRESERVE ORIGINAL VOCAL PITCH; NO KEY MATCHING",
         "peak_dbfs": float(20 * np.log10(max(peak, 1e-9))),
     }
