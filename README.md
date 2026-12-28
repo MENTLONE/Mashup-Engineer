@@ -14,8 +14,10 @@ Retro-futuristic audio workstation: dark charcoal surfaces, warm phosphor-green 
 
 - Import an instrumental and an acapella.
 - Analyze tempo, beat grid, downbeats, and musical key.
-- Time-stretch vocals while preserving pitch.
-- Align beat grids and suggest vocal entry points.
+- Time-stretch vocals to the instrumental tempo while preserving the vocal's original pitch.
+- Use a 4/4 dance-music grid and align vocal entry to an instrumental bar line.
+- Ignore instrumental key for synchronization: no automatic key matching or downward pitch shifting.
+- Favor playful, experimental mashups over professional mastering.
 - Adjust vocal/instrumental levels, entry, outro, pitch, and effects.
 - Preview and export WAV/MP3 mixes.
 
@@ -27,7 +29,7 @@ Retro-futuristic audio workstation: dark charcoal surfaces, warm phosphor-green 
 
 ## Development status
 
-Early foundation stage. The first validated audio experiment matched a 126 BPM acapella to a 124.2 BPM instrumental using pitch-preserving time-stretching. Beat-grid alignment and the desktop interface are next.
+Build 0022: the first mix renderer time-stretches the vocal to the instrumental tempo without changing its original pitch, centers the active vocal performance, and snaps the entry to the nearest available 4/4 bar line. Key detection is informational only; it does not drive pitch correction. The bar-line and placement logic are heuristic and need testing across different source tracks.
 
 ## Run locally
 
