@@ -17,7 +17,7 @@ def render_vocal_sync_test(vocal_path: str, master_bpm: float,
 
     source = Path(vocal_path)
     audio, sample_rate = librosa.load(str(source), sr=22050, mono=False)
-    stretched = librosa.effects.time_stretch(audio, rate=rate, axis=-1)
+    stretched = librosa.effects.time_stretch(audio, rate=rate)
 
     destination_dir = Path(output_dir)
     destination_dir.mkdir(parents=True, exist_ok=True)
