@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
-from app.audio.worker import AnalysisWorker, SyncRenderWorker
+from app.audio.worker import AnalysisWorker, SyncRenderWorker, MixRenderWorker
 
 
 STYLE = """
@@ -88,7 +88,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0016")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0018")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -151,7 +151,7 @@ class MainWindow(QMainWindow):
 
     def handle_primary_action(self) -> None:
         if self._analysis_results:
-            self.render_sync_test()
+            self.render_first_mix()
         else:
             self.analyze_sources()
 
@@ -184,7 +184,7 @@ class MainWindow(QMainWindow):
         self._show_analysis(self.instrumental, instrumental)
         self._show_analysis(self.vocal, vocal)
         if vocal.get("sync_test_plan"):
-            self.generate_button.setText("⌁  RENDER VOCAL SYNC TEST")
+            self.generate_button.setText("⌁  GENERATE FIRST MASHUP")
         difference = vocal["bpm"] - instrumental["bpm"]
         self.statusBar().showMessage(
             f"ANALYSIS COMPLETE  //  TEMPO DIFFERENCE: {difference:+.2f} BPM"
@@ -223,6 +223,47 @@ class MainWindow(QMainWindow):
                 f'DURATION +{result["sync_test_plan"]["duration_change_pct"]:.2f}%'
                 if result.get("sync_test_plan") else ""
             )
+        )
+
+    def render_first_mix(self) -> None:
+        if not self._analysis_results or not self.instrumental.file_path or not self.vocal.file_path:
+            return
+        instrumental, vocal = self._analysis_results
+        if not vocal.get("related_tempo_candidates"):
+            QMessageBox.warning(self, "No sync candidate",
+                                "No usable vocal tempo hypothesis is available.")
+            return
+        self.generate_button.setEnabled(False)
+        self.generate_button.setText("◌  MIXING TRACKS...")
+        self.statusBar().showMessage("RENDERING  //  Combining instrumental and synchronized vocal")
+        self._thread = QThread(self)
+        self._worker = MixRenderWorker(
+            str(self.instrumental.file_path), str(self.vocal.file_path),
+            instrumental, vocal
+        )
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.finished.connect(self.mix_complete)
+        self._worker.failed.connect(self.analysis_failed)
+        self._worker.finished.connect(self._thread.quit)
+        self._worker.failed.connect(self._thread.quit)
+        self._thread.finished.connect(self._worker.deleteLater)
+        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.finished.connect(self._analysis_thread_finished)
+        self._thread.start()
+
+    def mix_complete(self, result: dict) -> None:
+        self.statusBar().showMessage("FIRST MIX EXPORTED  //  Listening validation required")
+        QMessageBox.information(
+            self, "First mashup exported",
+            "Both tracks have been combined into one WAV file. This is an exploratory "
+            "full-length mix; vocal entry and phrase arrangement still need listening review.\\n\\n"
+            f'File: {result["path"]}\\n'
+            f'Duration: {result["duration_seconds"]:.1f}s\\n'
+            f'Output: {result["sample_rate"]:,} Hz / 24-bit WAV\\n'
+            f'Vocal stretch: {result["vocal_stretch_rate"]:.4f}\\n'
+            f'Estimated vocal offset: {result["vocal_offset_seconds"]:.2f}s\\n'
+            f'Peak after safety normalization: {result["peak_dbfs"]:.1f} dBFS'
         )
 
     def render_sync_test(self) -> None:
@@ -274,7 +315,7 @@ class MainWindow(QMainWindow):
     def _analysis_thread_finished(self) -> None:
         self.generate_button.setEnabled(True)
         self.generate_button.setText(
-            "⌁  RENDER VOCAL SYNC TEST" if self._analysis_results
+            "⌁  GENERATE FIRST MASHUP" if self._analysis_results
             else "⌁  ANALYZE SOURCES"
         )
         self._worker = None
