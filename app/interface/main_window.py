@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0009")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0010")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -191,7 +191,7 @@ class MainWindow(QMainWindow):
             f'KEY  {result["key"]}   •   TEMPO  {bpm_text}\n'
             f'DURATION  {minutes}:{seconds:02d}   •   DECODED  {result["sample_rate"]:,} Hz\n'
             f'AGREEMENT  {result["confidence"]}%  •  {result["agreement"]}\n'
-            f'ESTIMATORS  {methods}\\n'
+            f'ESTIMATORS  {methods}\n'
             f'BEAT GRID  {result.get("beat_count", 0)} beats  •  '
             f'FIRST DETECTED  {result.get("first_beat_seconds", 0):.2f}s  •  '
             f'INTERVAL  {result.get("beat_interval_ms", 0):.1f}ms  •  '
