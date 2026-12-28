@@ -94,7 +94,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0020")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0021")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -314,7 +314,10 @@ class MainWindow(QMainWindow):
             f'Peak {result["peak_dbfs"]:.1f} dBFS'
         )
         self.generate_button.setText("⌁  REGENERATE PREVIEW")
-        self.statusBar().showMessage("PREVIEW READY  //  Listen here; export only when approved")
+        self.statusBar().showMessage(
+            f'PREVIEW READY  //  Vocal performance centered in instrumental '
+            f'(placement offset {result["vocal_offset_seconds"]:.2f}s); listen and approve'
+        )
 
     def toggle_playback(self) -> None:
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
