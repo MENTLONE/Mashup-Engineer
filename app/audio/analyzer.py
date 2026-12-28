@@ -43,12 +43,39 @@ def _measure_onsets(onset_env, sr: int, hop: int) -> dict:
         )
     else:
         jitter_pct = 0.0
+    # Estimate the strongest beat position in a four-beat bar from onset accents.
+    # This is a heuristic phase estimate, not a guaranteed musical downbeat.
+    downbeat_phase = 0
+    downbeat_confidence = 0.0
+    downbeat_seconds = float(beat_times[0]) if len(beat_times) else 0.0
+    if len(beat_frames) >= 8:
+        frame_values = np.clip(beat_frames, 0, len(onset_env) - 1)
+        beat_strengths = onset_env[frame_values]
+        phase_means = [
+            float(np.mean(beat_strengths[phase::4]))
+            for phase in range(4)
+            if len(beat_strengths[phase::4])
+        ]
+        if len(phase_means) == 4:
+            best_phase = int(np.argmax(phase_means))
+            baseline = float(np.mean(phase_means))
+            peak = phase_means[best_phase]
+            downbeat_phase = best_phase + 1
+            downbeat_confidence = (
+                float(np.clip((peak - baseline) / max(peak, 1e-9) * 100, 0, 100))
+                if peak > 0 else 0.0
+            )
+            if best_phase < len(beat_times):
+                downbeat_seconds = float(beat_times[best_phase])
     return {"beat tracker": beat_raw, "tempogram": tempogram_raw,
             "onset autocorrelation": float(autocorr_raw),
             "beat_count": int(len(beat_frames)),
             "first_beat_seconds": float(beat_times[0]) if len(beat_times) else 0.0,
             "beat_interval_ms": median_interval * 1000,
-            "grid_jitter_pct": jitter_pct}
+            "grid_jitter_pct": jitter_pct,
+            "bar_phase_beat": downbeat_phase,
+            "downbeat_estimate_seconds": downbeat_seconds,
+            "downbeat_confidence": downbeat_confidence}
 
 
 def _agreement(values: list[float]) -> tuple[float, int, str]:
@@ -101,6 +128,9 @@ def _estimate_tempo(y: np.ndarray, sr: int, role: str) -> dict:
         "first_beat_seconds": standard["first_beat_seconds"],
         "beat_interval_ms": standard["beat_interval_ms"],
         "grid_jitter_pct": standard["grid_jitter_pct"],
+        "bar_phase_beat": standard["bar_phase_beat"],
+        "downbeat_estimate_seconds": standard["downbeat_estimate_seconds"],
+        "downbeat_confidence": standard["downbeat_confidence"],
     }
 
 
