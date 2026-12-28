@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0014")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0015")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -206,6 +206,12 @@ class MainWindow(QMainWindow):
                 f'{result["related_tempo_candidates"][0]["bpm"]:.1f} BPM '
                 f'(3:2 relationship; unconfirmed)'
                 if result.get("related_tempo_candidates") else ""
+            ) + (
+                f'\nSYNC TEST PLAN  {result["sync_test_plan"]["candidate_bpm"]:.1f} → '
+                f'{result["sync_test_plan"]["master_bpm"]:.1f} BPM  •  '
+                f'STRETCH RATE {result["sync_test_plan"]["stretch_rate"]:.4f}  •  '
+                f'DURATION +{result["sync_test_plan"]["duration_change_pct"]:.2f}%'
+                if result.get("sync_test_plan") else ""
             )
         )
 
