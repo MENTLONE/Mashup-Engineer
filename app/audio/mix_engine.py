@@ -15,14 +15,11 @@ def _stereo(audio):
 
 def render_first_mix(instrumental_path, vocal_path, master_bpm, candidate_bpm,
                      instrumental_first_beat=0.0, vocal_first_beat=0.0,
-                     output_dir="exports", instrumental_gain=0.82, vocal_gain=0.78):
-    """Create an exploratory full-length mix; beat markers are heuristic."""
+                     output_dir="preview", instrumental_gain=0.82, vocal_gain=0.78):
+    """Create a temporary audition preview; beat markers are heuristic."""
     if master_bpm <= 0 or candidate_bpm <= 0:
         raise ValueError("Valid master and vocal tempo candidates are required.")
     rate = master_bpm / candidate_bpm
-    if not 0.90 <= rate <= 1.10:
-        raise ValueError(f"Stretch rate {rate:.4f} is outside the safe range.")
-
     bed, bed_sr = sf.read(instrumental_path, dtype="float32", always_2d=True)
     voice, voice_sr = sf.read(vocal_path, dtype="float32", always_2d=True)
     bed, voice = _stereo(bed), _stereo(voice)
@@ -51,7 +48,7 @@ def render_first_mix(instrumental_path, vocal_path, master_bpm, candidate_bpm,
     peak = float(np.max(np.abs(mix))) if mix.size else 0.0
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    destination = out_dir / "Mashup_Engineer_First_Mix.wav"
+    destination = out_dir / "Mashup_Engineer_Preview.wav"
     sf.write(str(destination), mix, target_sr, subtype="PCM_24")
     return {
         "path": str(destination.resolve()),
