@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
-from app.audio.worker import AnalysisWorker
+from app.audio.worker import AnalysisWorker, SyncRenderWorker
 
 
 STYLE = """
@@ -75,6 +75,7 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(STYLE)
         self._thread = None
         self._worker = None
+        self._analysis_results = None
 
         root = QWidget()
         root.setObjectName("root")
@@ -87,7 +88,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0015")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0016")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -133,7 +134,7 @@ class MainWindow(QMainWindow):
         action_row.addStretch()
         self.generate_button = QPushButton("⌁  ANALYZE SOURCES")
         self.generate_button.setObjectName("generate")
-        self.generate_button.clicked.connect(self.analyze_sources)
+        self.generate_button.clicked.connect(self.handle_primary_action)
         action_row.addWidget(self.generate_button)
         controls_layout.addLayout(action_row)
         page.addWidget(controls)
@@ -147,6 +148,12 @@ class MainWindow(QMainWindow):
         if path:
             panel.set_file(path)
             self.statusBar().showMessage(f"LOADED  //  {Path(path).name}")
+
+    def handle_primary_action(self) -> None:
+        if self._analysis_results:
+            self.render_sync_test()
+        else:
+            self.analyze_sources()
 
     def analyze_sources(self) -> None:
         if not self.instrumental.file_path or not self.vocal.file_path:
@@ -173,8 +180,11 @@ class MainWindow(QMainWindow):
         self._thread.start()
 
     def analysis_complete(self, instrumental: dict, vocal: dict) -> None:
+        self._analysis_results = (instrumental, vocal)
         self._show_analysis(self.instrumental, instrumental)
         self._show_analysis(self.vocal, vocal)
+        if vocal.get("sync_test_plan"):
+            self.generate_button.setText("⌁  RENDER VOCAL SYNC TEST")
         difference = vocal["bpm"] - instrumental["bpm"]
         self.statusBar().showMessage(
             f"ANALYSIS COMPLETE  //  TEMPO DIFFERENCE: {difference:+.2f} BPM"
@@ -215,6 +225,46 @@ class MainWindow(QMainWindow):
             )
         )
 
+    def render_sync_test(self) -> None:
+        if not self._analysis_results or not self.vocal.file_path:
+            return
+        instrumental, vocal = self._analysis_results
+        candidates = vocal.get("related_tempo_candidates", [])
+        if not candidates:
+            QMessageBox.warning(self, "No sync candidate",
+                                "No usable vocal tempo hypothesis is available.")
+            return
+        candidate_bpm = candidates[0]["bpm"]
+        master_bpm = instrumental["bpm"]
+        self.generate_button.setEnabled(False)
+        self.generate_button.setText("◌  RENDERING TEST...")
+        self.statusBar().showMessage("RENDERING  //  Pitch-preserving vocal sync test")
+        self._thread = QThread(self)
+        self._worker = SyncRenderWorker(str(self.vocal.file_path), master_bpm, candidate_bpm)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.finished.connect(self.sync_test_complete)
+        self._worker.failed.connect(self.analysis_failed)
+        self._worker.finished.connect(self._thread.quit)
+        self._worker.failed.connect(self._thread.quit)
+        self._thread.finished.connect(self._worker.deleteLater)
+        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.finished.connect(self._analysis_thread_finished)
+        self._thread.start()
+
+    def sync_test_complete(self, result: dict) -> None:
+        self.statusBar().showMessage("SYNC TEST RENDERED  //  Listening validation required")
+        QMessageBox.information(
+            self, "Vocal sync test created",
+            "A pitch-preserving tempo test was rendered. This is the vocal only, "
+            "not the finished mashup.\n\n"
+            f'File: {result["path"]}\n'
+            f'Duration: {result["original_duration"]:.1f}s → '
+            f'{result["rendered_duration"]:.1f}s\n\n'
+            "Please listen to it and compare it with the original before we trust "
+            "the tempo hypothesis."
+        )
+
     def analysis_failed(self, message: str) -> None:
         self.instrumental.analysis.setText("ANALYSIS  //  FAILED")
         self.vocal.analysis.setText("ANALYSIS  //  FAILED")
@@ -223,6 +273,9 @@ class MainWindow(QMainWindow):
 
     def _analysis_thread_finished(self) -> None:
         self.generate_button.setEnabled(True)
-        self.generate_button.setText("⌁  ANALYZE SOURCES")
+        self.generate_button.setText(
+            "⌁  RENDER VOCAL SYNC TEST" if self._analysis_results
+            else "⌁  ANALYZE SOURCES"
+        )
         self._worker = None
         self._thread = None
