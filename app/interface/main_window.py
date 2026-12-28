@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0007")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0008")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -192,7 +192,7 @@ class MainWindow(QMainWindow):
             f'DURATION  {minutes}:{seconds:02d}   •   DECODED  {result["sample_rate"]:,} Hz\n'
             f'AGREEMENT  {result["confidence"]}%  •  {result["agreement"]}\n'
             f'ESTIMATORS  {methods}' + (
-                f'\\nVOCAL PASS  {result["secondary_bpm"]:.1f} BPM (separate estimate)'
+                f'\nVOCAL PASS  {result["secondary_bpm"]:.1f} BPM (separate estimate)'
                 if result.get("secondary_bpm", 0) else ""
             )
         )
