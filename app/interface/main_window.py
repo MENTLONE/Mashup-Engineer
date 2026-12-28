@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0005")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0006")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -184,17 +184,14 @@ class MainWindow(QMainWindow):
         minutes, seconds = divmod(int(result["duration_seconds"]), 60)
         bpm_text = f'{result["bpm"]:.1f} BPM' if result["bpm"] else "Not detected"
         estimates = result.get("normalized_estimates", {})
-        methods = ("  •  ".join(f'{name}: {value:.1f}' for name, value in estimates.items())
-                   if estimates else "No usable estimator readings")
-        segments = result.get("segment_bpms", [])
-        segment_text = (f'30s WINDOWS  {min(segments):.1f}–{max(segments):.1f} BPM'
-                        if segments else "30s WINDOWS  Not enough audio")
+        methods = ("  •  ".join(
+            f'{name}: {value:.1f}' for name, value in estimates.items()
+        ) if estimates else "No usable estimator readings")
         panel.analysis.setText(
-            f'KEY  {result["key"]}   •   TEMPO  {bpm_text}\\n'
-            f'DURATION  {minutes}:{seconds:02d}   •   DECODED  {result["sample_rate"]:,} Hz\\n'
-            f'AGREEMENT  {result["confidence"]}%  •  {result["agreement"]}\\n'
-            f'ESTIMATORS  {methods}\\n'
-            f'{segment_text}'
+            f'KEY  {result["key"]}   •   TEMPO  {bpm_text}\n'
+            f'DURATION  {minutes}:{seconds:02d}   •   DECODED  {result["sample_rate"]:,} Hz\n'
+            f'AGREEMENT  {result["confidence"]}%  •  {result["agreement"]}\n'
+            f'ESTIMATORS  {methods}'
         )
 
     def analysis_failed(self, message: str) -> None:
