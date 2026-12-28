@@ -94,7 +94,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0021")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0022")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -310,13 +310,14 @@ class MainWindow(QMainWindow):
         self.preview_status.setText(
             f'PREVIEW READY  //  {result["duration_seconds"]:.1f}s  •  '
             f'{result["sample_rate"]:,} Hz  •  '
-            f'Vocal stretch {result["vocal_stretch_rate"]:.4f}  •  '
-            f'Peak {result["peak_dbfs"]:.1f} dBFS'
+            f'4/4 BAR ALIGN  •  PITCH PRESERVED  •  '
+            f'STRETCH {result["vocal_stretch_rate"]:.4f}  •  '
+            f'PEAK {result["peak_dbfs"]:.1f} dBFS'
         )
         self.generate_button.setText("⌁  REGENERATE PREVIEW")
         self.statusBar().showMessage(
-            f'PREVIEW READY  //  Vocal performance centered in instrumental '
-            f'(placement offset {result["vocal_offset_seconds"]:.2f}s); listen and approve'
+            f'PREVIEW READY  //  Vocal centered and aligned to the 4/4 bar grid; '
+            f'original vocal pitch preserved (entry offset {result["vocal_offset_seconds"]:.2f}s)'
         )
 
     def toggle_playback(self) -> None:
