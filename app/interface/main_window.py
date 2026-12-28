@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0012")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0013")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -201,6 +201,11 @@ class MainWindow(QMainWindow):
             f'ACCENT CONFIDENCE  {result.get("downbeat_confidence", 0):.0f}%' + (
                 f'\nVOCAL PASS  {result["secondary_bpm"]:.1f} BPM (separate estimate)'
                 if result.get("secondary_bpm", 0) else ""
+            ) + (
+                f'\\nRELATED PULSE HYPOTHESIS  '
+                f'{result["related_tempo_candidates"][0]["bpm"]:.1f} BPM '
+                f'(3:2 relationship; unconfirmed)'
+                if result.get("related_tempo_candidates") else ""
             )
         )
 
