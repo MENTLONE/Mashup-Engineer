@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0010")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0011")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -195,7 +195,10 @@ class MainWindow(QMainWindow):
             f'BEAT GRID  {result.get("beat_count", 0)} beats  •  '
             f'FIRST DETECTED  {result.get("first_beat_seconds", 0):.2f}s  •  '
             f'INTERVAL  {result.get("beat_interval_ms", 0):.1f}ms  •  '
-            f'JITTER  {result.get("grid_jitter_pct", 0):.1f}%' + (
+            f'JITTER  {result.get("grid_jitter_pct", 0):.1f}\\n'
+            f'BAR PHASE EST.  BEAT {result.get("bar_phase_beat", 0)}  •  '
+            f'DOWNBEAT OFFSET EST.  {result.get("downbeat_estimate_seconds", 0):.2f}s  •  '
+            f'ACCENT CONFIDENCE  {result.get("downbeat_confidence", 0):.0f}%' + (
                 f'\nVOCAL PASS  {result["secondary_bpm"]:.1f} BPM (separate estimate)'
                 if result.get("secondary_bpm", 0) else ""
             )
