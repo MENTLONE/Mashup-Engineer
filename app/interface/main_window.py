@@ -94,7 +94,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0022")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0023")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -279,13 +279,16 @@ class MainWindow(QMainWindow):
         if not self._analysis_results or not self.instrumental.file_path or not self.vocal.file_path:
             return
         instrumental, vocal = self._analysis_results
-        if not vocal.get("related_tempo_candidates"):
-            QMessageBox.warning(self, "No sync candidate",
-                                "No usable vocal tempo hypothesis is available.")
+        if not vocal.get("bpm", 0) or vocal["bpm"] <= 0:
+            QMessageBox.warning(self, "No vocal tempo",
+                                "No usable primary vocal BPM estimate is available.")
             return
         self.generate_button.setEnabled(False)
         self.generate_button.setText("◌  MIXING TRACKS...")
-        self.statusBar().showMessage("RENDERING  //  Creating preview; nothing will be exported")
+        self.statusBar().showMessage(
+            f"FORCING TEMPO  //  Vocal {vocal['bpm']:.1f} BPM → "
+            f"Instrumental {instrumental['bpm']:.1f} BPM; preserving vocal pitch"
+        )
         self._thread = QThread(self)
         self._worker = MixRenderWorker(
             str(self.instrumental.file_path), str(self.vocal.file_path),
@@ -311,6 +314,8 @@ class MainWindow(QMainWindow):
             f'PREVIEW READY  //  {result["duration_seconds"]:.1f}s  •  '
             f'{result["sample_rate"]:,} Hz  •  '
             f'4/4 BAR ALIGN  •  PITCH PRESERVED  •  '
+            f'BPM {self._analysis_results[1]["bpm"]:.1f} → '
+            f'{self._analysis_results[0]["bpm"]:.1f}  •  '
             f'STRETCH {result["vocal_stretch_rate"]:.4f}  •  '
             f'PEAK {result["peak_dbfs"]:.1f} dBFS'
         )
