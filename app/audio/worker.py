@@ -19,8 +19,9 @@ class AnalysisWorker(QObject):
         try:
             instrumental = analyze_audio(self.instrumental_path, role="instrumental")
             vocal = analyze_audio(self.vocal_path, role="vocal")
-            candidates = vocal.get("related_tempo_candidates", [])
-            candidate = candidates[0]["bpm"] if candidates else 0.0
+            # Use the vocal's primary BPM estimate. Related-pulse hypotheses
+            # (such as 3:2) are experimental and must not override the measured tempo.
+            candidate = float(vocal.get("bpm", 0.0) or 0.0)
             master_bpm = instrumental.get("bpm", 0.0)
             if candidate > 0 and master_bpm > 0:
                 stretch_rate = master_bpm / candidate
@@ -72,12 +73,13 @@ class MixRenderWorker(QObject):
     @Slot()
     def run(self):
         try:
-            candidates = self.vocal_result.get("related_tempo_candidates", [])
-            if not candidates:
-                raise ValueError("No vocal tempo candidate is available for the first mix.")
+            # Force the vocal's primary detected tempo to the instrumental BPM.
+            candidate_bpm = float(self.vocal_result.get("bpm", 0.0) or 0.0)
+            if candidate_bpm <= 0:
+                raise ValueError("No valid primary vocal BPM estimate is available.")
             result = render_first_mix(
                 self.instrumental_path, self.vocal_path,
-                self.instrumental_result["bpm"], candidates[0]["bpm"],
+                self.instrumental_result["bpm"], candidate_bpm,
                 self.instrumental_result.get("first_beat_seconds", 0.0),
                 self.vocal_result.get("first_beat_seconds", 0.0),
             )
