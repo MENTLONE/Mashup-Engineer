@@ -88,7 +88,7 @@ class MainWindow(QMainWindow):
         brand_block = QVBoxLayout()
         brand = QLabel("MASHUP ENGINEER")
         brand.setObjectName("brand")
-        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0018")
+        subtitle = QLabel("AUTOMATED AUDIO WORKSTATION  //  BUILD 0019")
         subtitle.setObjectName("subtitle")
         brand_block.addWidget(brand)
         brand_block.addWidget(subtitle)
@@ -147,7 +147,12 @@ class MainWindow(QMainWindow):
         )
         if path:
             panel.set_file(path)
-            self.statusBar().showMessage(f"LOADED  //  {Path(path).name}")
+            # Any source change invalidates the previous analysis and render plan.
+            self._analysis_results = None
+            self.generate_button.setText("⌁  ANALYZE SOURCES")
+            self.statusBar().showMessage(
+                f"LOADED  //  {Path(path).name}  •  REANALYSIS REQUIRED"
+            )
 
     def handle_primary_action(self) -> None:
         if self._analysis_results:
