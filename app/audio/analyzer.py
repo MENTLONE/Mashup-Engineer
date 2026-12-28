@@ -39,46 +39,58 @@ def _measure_onsets(onset_env, sr: int, hop: int) -> dict:
             "beat_count": int(len(beat_frames))}
 
 
+def _agreement(values: list[float]) -> tuple[float, int, str]:
+    usable = [v for v in values if v > 0]
+    if not usable:
+        return 0.0, 0, "No reliable tempo detected"
+    bpm = float(np.median(usable))
+    spread = float(max(usable) - min(usable)) if len(usable) > 1 else 0.0
+    score = int(np.clip(100 - spread / max(bpm, 1.0) * 180, 0, 100))
+    label = ("GOOD AGREEMENT" if score >= 85 else
+             "CHECK ESTIMATE" if score >= 60 else "ESTIMATORS DISAGREE")
+    return bpm, score, label
+
+
 def _estimate_tempo(y: np.ndarray, sr: int, role: str) -> dict:
     hop = 512
-    standard_onsets = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop)
-    standard = _measure_onsets(standard_onsets, sr, hop)
+    standard_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop)
+    standard = _measure_onsets(standard_env, sr, hop)
     raw = {
         "beat tracker": standard["beat tracker"],
         "tempogram": standard["tempogram"],
         "onset autocorrelation": standard["onset autocorrelation"],
     }
+    primary = {name: _canonical_bpm(value) for name, value in raw.items()}
+    bpm, confidence, agreement = _agreement(list(primary.values()))
+    secondary_bpm = 0.0
+
     if role == "vocal":
-        # Vocal tracks lack drum transients; compare a longer spectral-flux window.
-        vocal_onsets = librosa.onset.onset_strength(
+        vocal_env = librosa.onset.onset_strength(
             y=y, sr=sr, hop_length=hop, lag=2, max_size=5,
             aggregate=np.median,
         )
-        vocal = _measure_onsets(vocal_onsets, sr, hop)
-        raw["vocal flux tracker"] = vocal["beat tracker"]
-        raw["vocal flux tempogram"] = vocal["tempogram"]
-        raw["vocal flux autocorrelation"] = vocal["onset autocorrelation"]
+        vocal = _measure_onsets(vocal_env, sr, hop)
+        vocal_raw = {
+            "vocal flux tracker": vocal["beat tracker"],
+            "vocal flux tempogram": vocal["tempogram"],
+            "vocal flux autocorrelation": vocal["onset autocorrelation"],
+        }
+        raw.update(vocal_raw)
+        vocal_values = [_canonical_bpm(v) for v in vocal_raw.values()]
+        secondary_bpm, _, _ = _agreement(vocal_values)
 
     normalized = {name: _canonical_bpm(value) for name, value in raw.items()
                   if _canonical_bpm(value) > 0}
-    if not normalized:
-        return {"bpm": 0.0, "confidence": 0, "estimates": raw,
-                "normalized_estimates": {}, "agreement": "No reliable tempo detected",
-                "beat_count": standard["beat_count"]}
-    values = np.array(list(normalized.values()), dtype=float)
-    bpm = float(np.median(values))
-    spread = float(np.max(values) - np.min(values)) if len(values) > 1 else 0.0
-    confidence = int(np.clip(100 - spread / max(bpm, 1.0) * 180, 0, 100))
-    agreement = ("GOOD AGREEMENT" if confidence >= 85 else
-                 "CHECK ESTIMATE" if confidence >= 60 else
-                 "ESTIMATORS DISAGREE")
-    return {"bpm": bpm, "confidence": confidence, "estimates": raw,
-            "normalized_estimates": normalized, "agreement": agreement,
-            "beat_count": standard["beat_count"]}
+    return {
+        "bpm": bpm, "confidence": confidence, "agreement": agreement,
+        "estimates": raw, "normalized_estimates": normalized,
+        "secondary_bpm": secondary_bpm,
+        "beat_count": standard["beat_count"],
+    }
 
 
 def analyze_audio(file_path: str | Path, role: str = "instrumental") -> dict:
-    """Analyze audio with an additional vocal-oriented onset pass when requested."""
+    """Analyze audio with separate primary and vocal-onset estimates."""
     path = Path(file_path)
     y, sr = librosa.load(str(path), sr=22050, mono=True)
     if y.size == 0:
@@ -96,6 +108,5 @@ def analyze_audio(file_path: str | Path, role: str = "instrumental") -> dict:
         "duration_seconds": float(librosa.get_duration(y=y, sr=sr)),
         "sample_rate": int(sr),
         "key": f"{_NOTES[best % 12]} {'Major' if best < 12 else 'Minor'}",
-        "analysis_mode": "VOCAL-PHRASE" if role == "vocal" else "RHYTHM-BED",
         **tempo,
     }
